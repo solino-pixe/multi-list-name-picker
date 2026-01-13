@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Zufalls-Namensgenerator – Mehrere Listen</title>
+
+<style>
+body { font-family: Arial; text-align: center; margin: 30px; background: #f0f4f7; }
+h2,h3 { color: #333; }
+input, button, textarea, select {
+  padding: 8px; margin: 5px; font-size: 14px;
+  border-radius:4px; border:1px solid #ccc;
+}
+textarea { width: 300px; height: 150px; }
+button { background: #007BFF; color: #fff; border:none; cursor:pointer; }
+button:hover { background: #0056b3; }
+#winner { font-size: 22px; font-weight: bold; color: green; margin-top: 15px; }
+#chance { font-size: 18px; color: #555; }
+table { margin:auto; border-collapse: collapse; margin-top:15px; width:70%; }
+th, td { border: 1px solid #aaa; padding: 8px; text-align:center; }
+th { background: #007BFF; color:white; }
+tr:nth-child(even){ background:#f2f2f2; }
+</style>
+</head>
+
+<body>
+
+<h2>🔐 Login / Registrierung</h2>
+
+<div id="loginDiv">
+  <input id="user" placeholder="Benutzername"><br>
+  <input id="pass" type="password" placeholder="Passwort"><br>
+  <button onclick="login()">Anmelden</button>
+  <button onclick="register()">Registrieren</button>
+  <p id="msg"></p>
+</div>
+
+<div id="bereich" style="display:none">
+
+<h2>📁 Namens-Listen</h2>
+
+<select id="listSelect" onchange="loadList()"></select><br>
+<input id="newListName" placeholder="Neue Liste">
+<button onclick="createList()">➕ Liste anlegen</button>
+<button onclick="deleteList()">🗑️ Liste löschen</button>
+
+<h2>🎲 Zufalls-Namensgenerator</h2>
+
+<textarea id="namenInput" placeholder="Ein Name pro Zeile"></textarea><br>
+<button onclick="saveNames()">💾 Speichern</button>
+<button onclick="drawName()">🎯 Ziehen</button>
+<button onclick="logout()">🚪 Abmelden</button>
+
+<h3 id="winner"></h3>
+<p id="chance"></p>
+
+<table>
+<tr><th>Name</th><th>Gezogen</th><th>Letzter Zug</th></tr>
+<tbody id="userStats"></tbody>
+</table>
+
+</div>
+
+<script>
+// ---------- STORAGE ----------
+function getUsers(){ return JSON.parse(localStorage.getItem("users")||"{}"); }
+function saveUsers(u){ localStorage.setItem("users",JSON.stringify(u)); }
+
+function getData(){ return JSON.parse(localStorage.getItem("data")||"{}"); }
+function saveData(d){ localStorage.setItem("data",JSON.stringify(d)); }
+
+// ---------- AUTH ----------
+function register(){
+  const u=user.value.trim(), p=pass.value.trim();
+  if(u.length<3||p.length<3){msg.textContent="Mind. 3 Zeichen";return;}
+  let users=getUsers();
+  if(users[u]){msg.textContent="User existiert";return;}
+  users[u]=btoa(p);
+  saveUsers(users);
+  msg.textContent="✅ Registriert";
+}
+
+function login(){
+  const u=user.value.trim(), p=pass.value.trim();
+  const users=getUsers();
+  if(users[u]===btoa(p)){
+    sessionStorage.setItem("user",u);
+    loginDiv.style.display="none";
+    bereich.style.display="block";
+    initUser();
+  } else msg.textContent="❌ Falsche Daten";
+}
+
+function logout(){
+  sessionStorage.clear();
+  location.reload();
+}
+
+// ---------- USER INIT ----------
+function initUser(){
+  const u=sessionStorage.getItem("user");
+  let data=getData();
+  if(!data[u]){
+    data[u]={ lists:{ "Standard": [] }, active:"Standard" };
+    saveData(data);
+  }
+  loadListSelect();
+  loadList();
+}
+
+// ---------- LISTEN ----------
+function loadListSelect(){
+  const u=sessionStorage.getItem("user");
+  const data=getData();
+  const select=listSelect;
+  select.innerHTML="";
+  Object.keys(data[u].lists).forEach(l=>{
+    const opt=document.createElement("option");
+    opt.value=l; opt.textContent=l;
+    if(l===data[u].active) opt.selected=true;
+    select.appendChild(opt);
+  });
+}
+
+function createList(){
+  const name=newListName.value.trim();
+  if(!name) return;
+  const u=sessionStorage.getItem("user");
+  let data=getData();
+  if(data[u].lists[name]) return alert("Liste existiert");
+  data[u].lists[name]=[];
+  data[u].active=name;
+  saveData(data);
+  newListName.value="";
+  loadListSelect();
+  loadList();
+}
+
+function deleteList(){
+  const u=sessionStorage.getItem("user");
+  let data=getData();
+  const name=data[u].active;
+  if(name==="Standard") return alert("Standard nicht löschbar");
+  delete data[u].lists[name];
+  data[u].active="Standard";
+  saveData(data);
+  loadListSelect();
+  loadList();
+}
+
+function loadList(){
+  const u=sessionStorage.getItem("user");
+  let data=getData();
+  data[u].active=listSelect.value;
+  saveData(data);
+  const list=data[u].lists[data[u].active];
+  namenInput.value=list.map(n=>n.name).join("\n");
+  updateTable();
+}
+
+// ---------- NAMEN ----------
+function saveNames(){
+  const u=sessionStorage.getItem("user");
+  let data=getData();
+  const lines=namenInput.value.split("\n").map(x=>x.trim()).filter(x=>x);
+  const old=data[u].lists[data[u].active];
+  data[u].lists[data[u].active]=lines.map(n=>{
+    const ex=old.find(o=>o.name===n);
+    return ex?ex:{name:n,draws:0,last:"-"};
+  });
+  saveData(data);
+  updateTable();
+}
+
+function drawName(){
+  const u=sessionStorage.getItem("user");
+  let data=getData();
+  const list=data[u].lists[data[u].active];
+  if(!list.length) return alert("Leer");
+  const n=list[Math.floor(Math.random()*list.length)];
+  n.draws++;
+  n.last=new Date().toLocaleString("de-DE");
+  saveData(data);
+  winner.textContent="🎉 Gewinner: "+n.name;
+  chance.textContent="Chance: "+(100/list.length).toFixed(2)+"%";
+  updateTable();
+}
+
+// ---------- TABELLE ----------
+function updateTable(){
+  const u=sessionStorage.getItem("user");
+  const data=getData();
+  const list=data[u].lists[data[u].active];
+  userStats.innerHTML="";
+  list.forEach(n=>{
+    userStats.innerHTML+=`<tr><td>${n.name}</td><td>${n.draws}</td><td>${n.last}</td></tr>`;
+  });
+}
+
+// ---------- AUTOLOGIN ----------
+window.onload=()=>{
+  if(sessionStorage.getItem("user")){
+    loginDiv.style.display="none";
+    bereich.style.display="block";
+    initUser();
+  }
+};
+</script>
+
+</body>
+</html>
